@@ -79,6 +79,16 @@ Durante el desarrollo de este proyecto trabajé con:
 - Integración entre frontend y backend
 - Diseño de herramientas para resolver problemas reales de negocio
 
+## Desafíos técnicos
+
+Algunos desafíos que tuve que resolver:
+
+- Búsquedas rápidas por SKU.
+- Integración con inventario WooCommerce.
+- Comunicación AJAX entre frontend y backend.
+- Diferenciar entre SKU y código de barras para focalizar tablas en DB
+- Actualización automática de stock.
+
 
 ## Mejoras futuras
 Implementación completa de nonces de seguridad.
