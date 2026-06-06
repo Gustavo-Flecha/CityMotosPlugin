@@ -13,10 +13,9 @@
       width: input.outerWidth(),
     }).insertAfter(input);
 
-    // ✅ Función debounce (evita llamadas excesivas)
+    // Funcion debounce: reduce llamadas AJAX mientras el usuario escribe.
     function debounce(callback, wait) {
       let timerId;
-      console.log('✅ Debounce activado con espera de', wait, 'ms');
       return (...args) => {
         clearTimeout(timerId);
         timerId = setTimeout(() => {
@@ -25,7 +24,7 @@
       };
     }
 
-    // ✅ Función principal de búsqueda
+    // Busca sugerencias por nombre de producto.
     function buscarProductos() {
       const term = input.val().trim();
       if (term.length < 2) {
@@ -33,7 +32,11 @@
         return;
       }
 
-      $.getJSON("/wp-admin/admin-ajax.php", { action: "smart_search_suggest", term }, function (data) {
+      $.getJSON(smartSearch.ajaxurl, {
+        action: "smart_search_suggest",
+        term,
+        nonce: smartSearch.nonce,
+      }, function (data) {
         box.empty();
         if (!data.length) {
           box.hide();
@@ -55,10 +58,10 @@
       });
     }
 
-    // ✅ Usamos debounce al tipear
-    input.on("keyup", debounce(buscarProductos, 6000));
+    // Mantiene proteccion contra exceso de consultas con menor latencia percibida.
+    input.on("keyup", debounce(buscarProductos, 200));
 
-    // ✅ Ocultar cuando clic fuera
+    // Ocultar cuando clic fuera.
     $(document).on("click", (e) => {
       if (!$(e.target).closest("#wssb-suggest-box, .search-field").length) {
         box.hide();

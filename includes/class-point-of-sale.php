@@ -13,6 +13,9 @@ if ( ! defined('ABSPATH') ) exit;
  */
 class Point_of_Sale {
 
+    const NONCE_ACTION = 'citymotos_pos_nonce';
+    const NONCE_FIELD  = 'nonce';
+
     /** Inicializa los hooks, shortcodes y acciones AJAX */
     public static function init() {
         add_action('init', [__CLASS__, 'start_session'], 1);
@@ -39,22 +42,33 @@ class Point_of_Sale {
      * Comprueba permisos de usuario
      * ------------------------------------
      * Centraliza la lógica de privilegios:
-     * Solo Administradores o Gestores de tienda pueden usar las funciones.
+     * Usa la capacidad nativa de WooCommerce para soportar roles personalizados.
      */
     private static function check_permissions() {
-        return ( current_user_can('administrator') || current_user_can('shop_manager') );
+        return current_user_can( 'manage_woocommerce' );
+    }
+
+    /**
+     * Valida nonce y permisos antes de ejecutar acciones AJAX del POS.
+     */
+    private static function verify_ajax_request() {
+        if ( false === check_ajax_referer( self::NONCE_ACTION, self::NONCE_FIELD, false ) ) {
+            wp_send_json_error( [ 'error' => 'Nonce invalido' ] );
+        }
+
+        if ( ! self::check_permissions() ) {
+            wp_send_json_error( [ 'error' => 'No autorizado' ] );
+        }
     }
 
     /** 
      * AJAX: Agregar producto a la lista de venta 
      */
     public static function agregar_a_venta_callback() {
-        if ( ! self::check_permissions() ) {
-            wp_send_json_error(['error' => 'No autorizado']);
-        }
+        self::verify_ajax_request();
 
-        $product_id = intval($_POST['product_id']);
-        $cantidad = isset($_POST['cantidad']) ? max(1, intval($_POST['cantidad'])) : 1;
+        $product_id = isset( $_POST['product_id'] ) ? absint( $_POST['product_id'] ) : 0;
+        $cantidad = isset( $_POST['cantidad'] ) ? max( 1, absint( $_POST['cantidad'] ) ) : 1;
 
         if (!$product_id) wp_send_json_error(['error' => 'Producto inválido']);
         $producto = wc_get_product($product_id);
@@ -85,9 +99,9 @@ class Point_of_Sale {
      * AJAX: Eliminar producto de la lista 
      */
     public static function eliminar_de_venta_callback() {
-        if ( ! self::check_permissions() ) wp_send_json_error(['error' => 'No autorizado']);
+        self::verify_ajax_request();
 
-        $product_id = intval($_POST['product_id']);
+        $product_id = isset( $_POST['product_id'] ) ? absint( $_POST['product_id'] ) : 0;
         if (isset($_SESSION['lista_venta'][$product_id])) {
             unset($_SESSION['lista_venta'][$product_id]);
         }
@@ -99,20 +113,18 @@ class Point_of_Sale {
      * AJAX: Actualizar la tabla de productos en la lista de venta
      */
     public static function actualizar_lista_venta_callback() {
-        if (!current_user_can('administrator') && !current_user_can('shop_manager')) {
-            wp_send_json_error(['error' => 'No autorizado']);
-        }
+        self::verify_ajax_request();
 
         $lista = $_SESSION['lista_venta'] ?? [];
 
         foreach ($lista as $id => $item) {
             $subtotal = $item['precio'] * $item['cantidad'];
-            echo "<tr data-id='{$id}'>
-                    <td>{$item['nombre']}</td>
-                    <td>{$item['cantidad']}</td>
+            echo "<tr data-id='" . esc_attr( $id ) . "'>
+                    <td>" . esc_html( $item['nombre'] ) . "</td>
+                    <td>" . esc_html( $item['cantidad'] ) . "</td>
                     <td>" . wc_price($item['precio']) . "</td>
                     <td>" . wc_price($subtotal) . "</td>
-                    <td><button class='eliminar-de-venta' data-id='{$id}'>❌</button></td>
+                    <td><button class='eliminar-de-venta' data-id='" . esc_attr( $id ) . "'>❌</button></td>
                 </tr>";
         }
         wp_die(); // Importante para terminar correctamente la respuesta AJAX
@@ -123,7 +135,7 @@ class Point_of_Sale {
      * AJAX: Confirmar la venta y crear pedido completado 
      */
     public static function confirmar_venta_callback() {
-        if ( ! self::check_permissions() ) wp_send_json_error(['error' => 'No autorizado']);
+        self::verify_ajax_request();
 
         $lista = $_SESSION['lista_venta'];
         if (empty($lista)) wp_send_json_error(['error' => 'Lista vacía']);
@@ -173,6 +185,7 @@ class Point_of_Sale {
         }
 
         $lista = $_SESSION['lista_venta'] ?? [];
+        $nonce = wp_create_nonce( self::NONCE_ACTION );
         ob_start();
         ?>
         <div class="venta-rapida-container">
@@ -226,6 +239,7 @@ class Point_of_Sale {
                     const fd = new FormData();
                     fd.append('action', 'eliminar_de_venta');
                     fd.append('product_id', id);
+                    fd.append('nonce', '<?php echo esc_js( $nonce ); ?>');
                     const res = await fetch('<?php echo admin_url('admin-ajax.php'); ?>', { method: 'POST', body: fd });
                     const data = await res.json();
                     if (data.success) location.reload();
@@ -235,6 +249,7 @@ class Point_of_Sale {
                 if (e.target.id === 'confirmar-venta') {
                     const fd = new FormData();
                     fd.append('action', 'confirmar_venta');
+                    fd.append('nonce', '<?php echo esc_js( $nonce ); ?>');
 
                     const res = await fetch('<?php echo admin_url('admin-ajax.php'); ?>', { method: 'POST', body: fd });
                     const data = await res.json();
@@ -250,6 +265,7 @@ class Point_of_Sale {
                 if (e.target.id === 'actualizar-tabla') {
                     const fd = new FormData();
                     fd.append('action', 'actualizar_lista_venta'); // Nueva acción AJAX
+                    fd.append('nonce', '<?php echo esc_js( $nonce ); ?>');
 
                     try {
                         const res = await fetch('<?php echo admin_url('admin-ajax.php'); ?>', { method: 'POST', body: fd });
@@ -276,6 +292,7 @@ class Point_of_Sale {
 
         global $product;
         if ( ! $product || ! $product->is_in_stock() ) return;
+        $nonce = wp_create_nonce( self::NONCE_ACTION );
         ?>
 
         <button type="button" 
@@ -300,6 +317,7 @@ class Point_of_Sale {
                 formData.append('action', 'agregar_a_venta');
                 formData.append('product_id', productId);
                 formData.append('cantidad', cantidad);
+                formData.append('nonce', '<?php echo esc_js( $nonce ); ?>');
 
                 botonVenta.disabled = true;
                 botonVenta.textContent = 'Agregando...';

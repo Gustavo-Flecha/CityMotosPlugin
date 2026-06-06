@@ -2,62 +2,64 @@
 
 class Woo_Smart_Search {
 
+    const NONCE_ACTION = 'smart_search_nonce';
+    const NONCE_FIELD  = 'nonce';
+
+    /**
+     * Registra el endpoint AJAX privado para buscar productos por SKU o codigo de barras.
+     */
     public static function init() {
-        // Registramos el endpoint AJAX (solo para el admin)
         add_action( 'wp_ajax_smart_search_admin_front', [ __CLASS__, 'ajax_search_admin_front' ] );
-        add_action( 'wp_ajax_nopriv_smart_search_admin_front', '__return_false' ); //  bloquea visitantes
+        add_action( 'wp_ajax_nopriv_smart_search_admin_front', '__return_false' );
 
     }
 
-    // Este método se ejecuta cuando llega la llamada AJAX
+    /**
+     * Ejecuta la busqueda exacta por SKU o identificador global sin inferir el tipo por formato.
+     */
     public static function ajax_search_admin_front() {
-        // solo los administradores pueden usarlo
-        if ( ! current_user_can('administrator') ) {
-            wp_send_json(['error' => 'No autorizado']);
+        if ( false === check_ajax_referer( self::NONCE_ACTION, self::NONCE_FIELD, false ) ) {
+            wp_send_json_error( [ 'error' => 'Nonce invalido' ] );
         }
 
-        // Sanitizamos el valor recibido
-        $term = isset($_POST['term']) ? sanitize_text_field($_POST['term']) : '';
-        if (empty($term)) wp_send_json(['error' => 'Término vacío']);
+        if ( ! current_user_can( 'manage_woocommerce' ) ) {
+            wp_send_json_error( [ 'error' => 'No autorizado' ] );
+        }
 
-        // Preparamos la consulta WP_Query
-        // Buscamos solo productos publicados
+        $term = isset( $_POST['term'] ) ? sanitize_text_field( wp_unslash( $_POST['term'] ) ) : '';
+        if ( empty( $term ) ) {
+            wp_send_json_error( [ 'error' => 'Termino vacio' ] );
+        }
+
         $args = [
             'post_type'      => 'product',
-            'posts_per_page' => 1,       // solo queremos un resultado exacto
+            'posts_per_page' => 1,
             'post_status'    => 'publish',
-            'meta_query'     => ['relation' => 'OR'] // buscamos por dos posibles campos
+            'fields'         => 'ids',
+            'no_found_rows'  => true,
+            'meta_query'     => [
+                'relation' => 'OR',
+                [
+                    'key'     => '_sku',
+                    'value'   => $term,
+                    'compare' => '=',
+                ],
+                [
+                    'key'     => '_global_unique_id',
+                    'value'   => $term,
+                    'compare' => '=',
+                ],
+            ],
         ];
 
-        // Si el valor es numérico, asumimos que es un código de barras (global_unique_id)
-        if (ctype_digit($term)) {
-            $args['meta_query'][] = [
-                'key'     => '_global_unique_id',
-                'value'   => $term,
-                'compare' => '='
-            ];
-        }
-        //  Si tiene letras, será un SKU
-        else {
-            $args['meta_query'][] = [
-                'key'     => '_sku',
-                'value'   => $term,
-                'compare' => '='
-            ];
-        }
+        $query = new WP_Query( $args );
 
-        // Ejecutamos la búsqueda
-        $query = new WP_Query($args);
-
-        // Si encontramos un producto, lo mostramos devolviendo la URL con get_permalink 
         if ( $query->have_posts() ) {
-            $post = $query->posts[0];
-            wp_send_json(['redirect' => get_permalink($post->ID)]);
-        } else {
-            wp_send_json(['error' => 'No se encontró el producto']);
+            wp_send_json( [ 'redirect' => get_permalink( $query->posts[0] ) ] );
         }
+
+        wp_send_json( [ 'error' => 'No se encontro el producto' ] );
     }
 }
 
-//  Inicializamos la clase
 Woo_Smart_Search::init();
