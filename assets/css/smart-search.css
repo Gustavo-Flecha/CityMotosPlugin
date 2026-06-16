@@ -1,0 +1,21 @@
+.wssb-suggest-box {
+  position: absolute;
+  z-index: 9999;
+  display: none;
+  max-height: 250px;
+  overflow-y: auto;
+  background: #eb8e03;
+  color: #000;
+  border: 1px solid #ccc;
+  border-radius: 14px;
+}
+
+.wssb-suggest-item {
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.wssb-suggest-item:hover,
+.wssb-suggest-item:focus {
+  background: #fff;
+}

@@ -1,17 +1,15 @@
 (function ($) {
   $(document).ready(function () {
-    const input = $(".search-field");
-    const box = $('<div id="wssb-suggest-box"></div>').css({
-      position: "absolute",
-      background: "#fff",
-      border: "1px solid #ccc",
-      borderRadius: "4px",
-      zIndex: 9999,
-      display: "none",
-      maxHeight: "250px",
-      overflowY: "auto",
-      width: input.outerWidth(),
-    }).insertAfter(input);
+    const input = $(".search-field").first();
+    if (!input.length) {
+      return;
+    }
+
+    const box = $('<div id="wssb-suggest-box" class="wssb-suggest-box"></div>').insertAfter(input);
+
+    function syncSuggestionBoxWidth() {
+      box.css("width", input.outerWidth());
+    }
 
     // Funcion debounce: reduce llamadas AJAX mientras el usuario escribe.
     function debounce(callback, wait) {
@@ -46,17 +44,17 @@
         data.forEach((item) => {
           const el = $("<div></div>")
             .text(item.title)
-            .css({ padding: "6px 10px", cursor: "pointer" })
-            .hover(
-              function () { $(this).css("background", "#eee"); },
-              function () { $(this).css("background", "#fff"); }
-            )
+            .addClass("wssb-suggest-item")
             .click(() => { window.location.href = item.url; });
           box.append(el);
         });
+        syncSuggestionBoxWidth();
         box.show();
       });
     }
+
+    syncSuggestionBoxWidth();
+    $(window).on("resize", syncSuggestionBoxWidth);
 
     // Mantiene proteccion contra exceso de consultas con menor latencia percibida.
     input.on("keyup", debounce(buscarProductos, 200));

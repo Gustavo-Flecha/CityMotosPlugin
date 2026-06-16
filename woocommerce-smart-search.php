@@ -13,7 +13,7 @@
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-smart-search-sku-and-barcode.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-smart-search-suggestions.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-point-of-sale.php';
-require_once plugin_dir_path(__FILE__) . 'includes/whatsapp-checkout.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/whatsapp-checkout.php';
 
 add_action('wp_enqueue_scripts', function() {
     wp_enqueue_script(
@@ -29,6 +29,13 @@ add_action('wp_enqueue_scripts', function() {
          'ajaxurl' => admin_url('admin-ajax.php'),
          'nonce'   => wp_create_nonce('smart_search_nonce'),
     ]);
+
+    wp_enqueue_style(
+        'smart-search',
+        plugins_url('assets/css/smart-search.css', __FILE__),
+        [],
+        '1.0'
+    );
 });
 
 
